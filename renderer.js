@@ -3,6 +3,12 @@ const addGameBtn = document.getElementById('addGameBtn');
 const dropZone = document.getElementById('dropZone');
 const browseBtn = document.getElementById('browseBtn');
 const modListEl = document.getElementById('modList');
+const searchWrap = document.getElementById('searchWrap');
+const modSearchInput = document.getElementById('modSearchInput');
+const installProgressBar = document.getElementById('installProgressBar');
+const progressLabel = document.getElementById('progressLabel');
+const progressPercent = document.getElementById('progressPercent');
+const progressFill = document.getElementById('progressFill');
 const profilesBtn = document.getElementById('profilesBtn');
 const gameUpdateBanner = document.getElementById('gameUpdateBanner');
 const modePanel = document.getElementById('modePanel');
@@ -105,6 +111,7 @@ function renderGameHint() {
 gameSelect.addEventListener('change', async () => {
   currentGameId = gameSelect.value;
   localStorage.setItem('lastGameId', currentGameId);
+  modSearchInput.value = '';
   renderGameHint();
   await loadMods();
 });
@@ -667,6 +674,30 @@ vanillaBtn.addEventListener('click', async () => {
   }
 });
 
+function filterModList() {
+  const q = modSearchInput.value.trim().toLowerCase();
+  let shown = 0;
+  for (const li of modListEl.querySelectorAll('li[data-mod-search]')) {
+    const match = !q || (li.dataset.modSearch || '').includes(q);
+    li.classList.toggle('hidden', !match);
+    if (match) shown += 1;
+  }
+  let noMatchEl = document.getElementById('noSearchResults');
+  if (q && shown === 0 && currentMods.length > 0) {
+    if (!noMatchEl) {
+      noMatchEl = document.createElement('li');
+      noMatchEl.id = 'noSearchResults';
+      noMatchEl.className = 'empty-state';
+      modListEl.appendChild(noMatchEl);
+    }
+    noMatchEl.textContent = `No installed mods match "${modSearchInput.value.trim()}".`;
+  } else if (noMatchEl) {
+    noMatchEl.remove();
+  }
+}
+
+modSearchInput.addEventListener('input', filterModList);
+
 async function loadMods() {
   currentMods = currentGameId ? await window.modManager.getMods(currentGameId) : [];
   const game = currentGame();
@@ -678,6 +709,8 @@ async function loadMods() {
   const switchable = Boolean(game && game.switchable);
 
   if (currentMods.length === 0) {
+    searchWrap.classList.add('hidden');
+    modSearchInput.value = '';
     modListEl.innerHTML = switchable
       ? `<li class="empty-state">No mods yet. Most ${esc(game.name)} mods need
          ${game.id === 'rdr2' ? 'Script Hook RDR2' : 'Script Hook V'} first: download it from its
@@ -685,6 +718,11 @@ async function loadMods() {
       : '<li class="empty-state">No mods installed yet. Drag mod files above to get started.</li>';
     return;
   }
+
+  const showSearch = currentMods.length >= 5;
+  searchWrap.classList.toggle('hidden', !showSearch);
+  if (!showSearch) modSearchInput.value = '';
+
   modListEl.innerHTML = currentMods
     .map((m) => {
       const active = isWanted(m);
@@ -694,7 +732,7 @@ async function loadMods() {
         : active ? 'In game' : 'Not in game';
       const toggle = switchable ? (active ? 'Leave out' : 'Include') : active ? 'Deactivate' : 'Activate';
       return `
-      <li class="${active ? '' : 'inactive'}">
+      <li class="${active ? '' : 'inactive'}" data-mod-search="${esc((m.name + ' ' + (m.kind || '')).toLowerCase())}">
         <div class="mod-info">
           <div class="mod-name">
             ${esc(m.name)}
@@ -717,6 +755,8 @@ async function loadMods() {
       </li>`;
     })
     .join('');
+
+  filterModList();
 
   modListEl.querySelectorAll('[data-remove]').forEach((btn) => {
     btn.addEventListener('click', () => promptRemove(btn.getAttribute('data-remove')));
@@ -1019,6 +1059,30 @@ function confirmInstall(summaries, failures, zipPaths) {
   });
 }
 
+let progressState = null;
+
+function showProgress(label, percent) {
+  const pct = Math.max(0, Math.min(100, Math.round(percent)));
+  installProgressBar.classList.remove('hidden');
+  progressLabel.textContent = label;
+  progressPercent.textContent = `${pct}%`;
+  progressFill.style.width = `${pct}%`;
+}
+
+function hideProgress() {
+  progressState = null;
+  installProgressBar.classList.add('hidden');
+  progressFill.style.width = '0%';
+  progressPercent.textContent = '';
+}
+
+window.modManager.onInstallProgress(({ phase, percent }) => {
+  if (!progressState) return;
+  const { prefix, index, total } = progressState;
+  const overall = ((index + (percent || 0) / 100) / total) * 100;
+  showProgress(`${prefix}${phase ? ` — ${phase}` : ''}…`, overall);
+});
+
 // Two passes: first every archive is unpacked and sorted (nothing touches the
 // game), then — once the user has seen where everything goes — each is put
 // in, one after another, so each install sees the files of the one before.
@@ -1036,7 +1100,10 @@ async function installAll(paths) {
     for (const [i, zipPath] of paths.entries()) {
       const fileName = String(zipPath).split(/[\\/]/).pop();
       const counter = paths.length > 1 ? ` (${i + 1} of ${paths.length})` : '';
-      showToast(`Checking "${fileName}"${counter}…`, false, true);
+      const labelPrefix = `Checking "${fileName}"${counter}`;
+      progressState = { prefix: labelPrefix, index: i, total: paths.length };
+      showProgress(`${labelPrefix}…`, (i / paths.length) * 100);
+      showToast(`${labelPrefix}…`, false, true);
       try {
         summaries.push(await window.modManager.stageMod({ gameId: currentGameId, zipPath }));
         stagedPaths.push(zipPath);
@@ -1044,6 +1111,7 @@ async function installAll(paths) {
         failures.push(`${fileName}: ${errorText(err)}`);
       }
     }
+    hideProgress();
     toastEl.classList.add('hidden');
 
     if (summaries.length === 0) {
@@ -1057,8 +1125,12 @@ async function installAll(paths) {
     }
 
     const problems = [];
-    for (const s of summaries) {
-      showToast(`Installing "${s.name}"…`, false, true);
+    for (const [i, s] of summaries.entries()) {
+      const counter = summaries.length > 1 ? ` (${i + 1} of ${summaries.length})` : '';
+      const labelPrefix = `Installing "${s.name}"${counter}`;
+      progressState = { prefix: labelPrefix, index: i, total: summaries.length };
+      showProgress(`${labelPrefix}…`, (i / summaries.length) * 100);
+      showToast(`${labelPrefix}…`, false, true);
       try {
         const mod = await window.modManager.commitStaged(s.stageId);
         installed += 1;
@@ -1069,6 +1141,7 @@ async function installAll(paths) {
         problems.push(`${s.name}: ${errorText(err)}`);
       }
     }
+    hideProgress();
     await loadMods();
     if (problems.length) {
       toastEl.classList.add('hidden');
@@ -1081,6 +1154,7 @@ async function installAll(paths) {
       );
     }
   } finally {
+    hideProgress();
     installing = false;
   }
 }

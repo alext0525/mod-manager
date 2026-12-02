@@ -38,6 +38,18 @@
         <button class="secondary" id="profilesBtn" title="Save and switch between sets of mods">Profiles</button>
       </div>
     </div>
+    <div id="searchWrap" class="search-bar-wrap hidden">
+      <input type="text" id="modSearchInput" class="search-input" placeholder="Search installed mods..." autocomplete="off" />
+    </div>
+    <div id="installProgressBar" class="progress-bar-wrap hidden">
+      <div class="progress-info">
+        <span id="progressLabel">Installing mod...</span>
+        <span id="progressPercent"></span>
+      </div>
+      <div class="progress-track">
+        <div id="progressFill" class="progress-fill"></div>
+      </div>
+    </div>
     <ul id="modList" class="mod-list"></ul>
   </main>
 

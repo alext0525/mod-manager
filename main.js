@@ -186,9 +186,22 @@ handle('log', (message) => log(message));
 // The dropped file's path is kept per stage so it can be tidied away after.
 const stagedOriginals = new Map();
 
+function sendInstallProgress(info) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('install-progress', info);
+  }
+}
+
 handle('stage-mod', async ({ gameId, zipPath, customTargetDir, variants, replacingStageId }) => {
   log(`staging ${zipPath}${variants ? ` (versions: ${JSON.stringify(variants)})` : ''}`);
-  const summary = await modInstaller.stageMod({ gameId, zipPath, customTargetDir, variants, replacingStageId });
+  const summary = await modInstaller.stageMod({
+    gameId,
+    zipPath,
+    customTargetDir,
+    variants,
+    replacingStageId,
+    onProgress: sendInstallProgress,
+  });
   stagedOriginals.set(summary.stageId, zipPath);
   return summary;
 });
@@ -201,7 +214,10 @@ handle('discard-staged', (stageId) => {
 handle('commit-staged', async (stageId) => {
   const zipPath = stagedOriginals.get(stageId);
   stagedOriginals.delete(stageId);
-  const mod = await modInstaller.commitStaged(stageId, { trash: (target) => shell.trashItem(target) });
+  const mod = await modInstaller.commitStaged(stageId, {
+    trash: (target) => shell.trashItem(target),
+    onProgress: sendInstallProgress,
+  });
   log(`installed "${mod.name}": ${JSON.stringify(mod.placements)}`);
   return { ...mod, ...(await trashOriginal(zipPath, mod)) };
 });
@@ -213,6 +229,7 @@ handle('install-mod', async ({ gameId, zipPath, customTargetDir }) => {
     zipPath,
     customTargetDir,
     trash: (target) => shell.trashItem(target),
+    onProgress: sendInstallProgress,
   });
   log(`installed "${mod.name}": ${JSON.stringify(mod.placements)}`);
   return { ...mod, ...(await trashOriginal(zipPath, mod)) };
