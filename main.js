@@ -173,7 +173,7 @@ handle('choose-folder', async () => {
 handle('choose-zip', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Mod archives', extensions: ['zip', 'rar', '7z'] }],
+    filters: [{ name: 'Mod archives', extensions: ['zip', 'rar', '7z', 'kspkg'] }],
   });
   if (result.canceled) return [];
   return result.filePaths;
