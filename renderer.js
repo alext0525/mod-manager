@@ -14,6 +14,9 @@ const gameUpdateBanner = document.getElementById('gameUpdateBanner');
 const modePanel = document.getElementById('modePanel');
 const crashBanner = document.getElementById('crashBanner');
 const crashBtn = document.getElementById('crashBtn');
+const playBtn = document.getElementById('playBtn');
+const downloadsBanner = document.getElementById('downloadsBanner');
+const watchDownloadsBox = document.getElementById('watchDownloads');
 const companionBtn = document.getElementById('companionBtn');
 const gameStatusEl = document.getElementById('gameStatus');
 const vanillaBtn = document.getElementById('vanillaBtn');
@@ -668,6 +671,8 @@ async function openCrashReport() {
 
 async function renderGameStatus() {
   const game = currentGame();
+  playBtn.classList.toggle('hidden', !(game && game.canPlay));
+  if (game) playBtn.title = `Start ${game.name}`;
   companionBtn.classList.toggle('hidden', !(game && game.companion));
   if (game && game.companion) companionBtn.textContent = `Open ${game.companion}`;
   let status = null;
@@ -679,6 +684,19 @@ async function renderGameStatus() {
   gameStatusEl.textContent = status ? status.text : '';
   gameStatusEl.className = status ? (status.warn ? 'folder-check warn-box' : 'hint-text') : 'hidden';
 }
+
+playBtn.addEventListener('click', async () => {
+  // Off for a moment, so a double click doesn't start it twice.
+  playBtn.disabled = true;
+  setTimeout(() => (playBtn.disabled = false), 4000);
+  showToast('Starting the game…', false, true);
+  try {
+    const { name, through } = await window.modManager.playGame(currentGameId);
+    showToast(`Starting ${name} through ${through}.`);
+  } catch (err) {
+    showToast(errorText(err), true);
+  }
+});
 
 companionBtn.addEventListener('click', async () => {
   try {
@@ -1005,10 +1023,22 @@ function variantPickerHtml(s, index) {
     </div>`;
 }
 
+function gameName(id) {
+  return (games.find((g) => g.id === id) || {}).name || id;
+}
+
 function previewCardHtml(s, index) {
   return `
     <div class="preview-mod">
       <div class="mod-name">${esc(s.name)} ${s.kind ? `<span class="badge on">${esc(s.kind)}</span>` : ''}</div>
+      ${
+        s.switchedFrom
+          ? `<div class="folder-check">This is a <strong>${esc(gameName(s.gameId))}</strong> mod, so it goes there instead of
+             ${esc(gameName(s.switchedFrom))}.
+             <button class="secondary" data-switch-back="${index}">Use ${esc(gameName(s.switchedFrom))}</button>
+             ${s.switchError ? `<p class="pick-error">${esc(s.switchError)}</p>` : ''}</div>`
+          : ''
+      }
       ${variantPickerHtml(s, index)}
       ${
         s.replaces && s.replaces.length
@@ -1088,6 +1118,26 @@ function confirmInstall(summaries, failures, zipPaths) {
       document.getElementById('cancelInstall').addEventListener('click', () => finish(false));
       document.getElementById('confirmInstall').addEventListener('click', () => finish(true));
 
+      modalBox.querySelectorAll('[data-switch-back]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (resorting) return;
+          resorting = true;
+          const i = Number(btn.getAttribute('data-switch-back'));
+          const old = summaries[i];
+          modalBox.querySelectorAll('input, button').forEach((el) => (el.disabled = true));
+          try {
+            const next = await window.modManager.stageMod({ gameId: old.switchedFrom, zipPath: zipPaths[i] });
+            summaries[i] = { ...next, gameId: old.switchedFrom };
+            await window.modManager.discardStaged(old.stageId);
+          } catch (err) {
+            summaries[i] = { ...old, switchError: errorText(err) };
+          } finally {
+            resorting = false;
+          }
+          render();
+        });
+      });
+
       modalBox.querySelectorAll('[data-variant-index]').forEach((box) => {
         box.addEventListener('change', async () => {
           // One re-sort at a time; ticks made meanwhile are ignored.
@@ -1102,12 +1152,13 @@ function confirmInstall(summaries, failures, zipPaths) {
           try {
             // The new choice is sorted before the old one is thrown away, so a
             // choice that doesn't work leaves the previous one in place.
-            summaries[i] = await window.modManager.stageMod({
-              gameId: currentGameId,
+            const next = await window.modManager.stageMod({
+              gameId: old.gameId,
               zipPath: zipPaths[i],
               variants: picked,
               replacingStageId: old.stageId,
             });
+            summaries[i] = { ...next, gameId: old.gameId, switchedFrom: old.switchedFrom };
             await window.modManager.discardStaged(old.stageId);
           } catch (err) {
             summaries[i] = { ...old, pickError: errorText(err) };
@@ -1146,6 +1197,44 @@ window.modManager.onInstallProgress(({ phase, percent }) => {
   showProgress(`${prefix}${phase ? ` — ${phase}` : ''}…`, overall);
 });
 
+// Asks which game a mod is for, when its files fit more than one. Resolves
+// to a game id, or null for "skip this one".
+function askGame(fileName, gameIds) {
+  return new Promise((resolve) => {
+    const finish = (id) => {
+      modalOnDismiss = null;
+      hideModal();
+      resolve(id);
+    };
+    modalOnDismiss = () => finish(null);
+    showModal(`
+      <h3>Which game is this mod for?</h3>
+      <p>${esc(fileName)}</p>
+      <p class="hint-text">Its files could belong to any of these. The mod's download page says which.</p>
+      <div class="modal-actions">
+        <button class="secondary" id="skipGame">Skip</button>
+        ${gameIds.map((id) => `<button data-pick-game="${esc(id)}">${esc(gameName(id))}</button>`).join('')}
+      </div>
+    `);
+    document.getElementById('skipGame').addEventListener('click', () => finish(null));
+    modalBox.querySelectorAll('[data-pick-game]').forEach((btn) => {
+      btn.addEventListener('click', () => finish(btn.getAttribute('data-pick-game')));
+    });
+  });
+}
+
+// The game a mod file goes to: the selected one if the mod fits it or isn't
+// recognised, the one game it does fit, or the user's pick between several.
+// Games set up by hand can take anything, so those are never switched away from.
+async function gameForFile(zipPath, fileName, selected) {
+  const { gameIds, looksLike } = await window.modManager.guessGame(zipPath);
+  const selectedGame = games.find((g) => g.id === selected);
+  const custom = selectedGame && selectedGame.strategy === 'loose';
+  if (custom || !gameIds.length || gameIds.includes(selected)) return { gameId: selected, looksLike: gameIds.length ? [] : looksLike };
+  const gameId = gameIds.length === 1 ? gameIds[0] : await askGame(fileName, gameIds);
+  return { gameId, switchedFrom: gameIds.length === 1 ? selected : undefined, looksLike: [] };
+}
+
 // Two passes: first every archive is unpacked and sorted (nothing touches the
 // game), then — once the user has seen where everything goes — each is put
 // in, one after another, so each install sees the files of the one before.
@@ -1155,6 +1244,8 @@ async function installAll(paths) {
     return;
   }
   installing = true;
+  const selected = currentGameId;
+  let lastGameId = null;
   const failures = [];
   const summaries = [];
   const stagedPaths = [];
@@ -1167,11 +1258,18 @@ async function installAll(paths) {
       progressState = { prefix: labelPrefix, index: i, total: paths.length };
       showProgress(`${labelPrefix}…`, (i / paths.length) * 100);
       showToast(`${labelPrefix}…`, false, true);
+      let hint = '';
       try {
-        summaries.push(await window.modManager.stageMod({ gameId: currentGameId, zipPath }));
+        const { gameId, switchedFrom, looksLike } = await gameForFile(zipPath, fileName, selected);
+        if (!gameId) {
+          failures.push(`${fileName}: skipped.`);
+          continue;
+        }
+        hint = looksLike.length ? ` It looks like a mod for ${looksLike.join(' or ')}, which isn't in your game list.` : '';
+        summaries.push({ ...(await window.modManager.stageMod({ gameId, zipPath })), gameId, switchedFrom });
         stagedPaths.push(zipPath);
       } catch (err) {
-        failures.push(`${fileName}: ${errorText(err)}`);
+        failures.push(`${fileName}: ${errorText(err)}${hint}`);
       }
     }
     hideProgress();
@@ -1197,6 +1295,7 @@ async function installAll(paths) {
       try {
         const mod = await window.modManager.commitStaged(s.stageId);
         installed += 1;
+        lastGameId = s.gameId;
         if (mod.originalRemoveError) {
           problems.push(`${s.name}: installed, but couldn't move the original to the Recycle Bin (${mod.originalRemoveError})`);
         }
@@ -1205,14 +1304,16 @@ async function installAll(paths) {
       }
     }
     hideProgress();
-    await loadMods();
+    // Show the list the new mods are in.
+    if (lastGameId && lastGameId !== currentGameId) await loadGames(lastGameId);
+    else await loadMods();
     if (problems.length) {
       toastEl.classList.add('hidden');
       showResults(`Installed ${installed} of ${summaries.length}`, problems);
     } else {
       showToast(
         installed === 1
-          ? 'Installed. The original file was moved to the Recycle Bin.'
+          ? `Installed to ${gameName(lastGameId)}. The original file was moved to the Recycle Bin.`
           : `Installed ${installed} mods. The original files were moved to the Recycle Bin.`
       );
     }
@@ -1220,6 +1321,7 @@ async function installAll(paths) {
     hideProgress();
     installing = false;
   }
+  return installed > 0;
 }
 
 function handleFiles(fileList) {
@@ -1303,6 +1405,52 @@ window.modManager.onModsTakenOut(async ({ gameId, errors, started }) => {
   else showToast(`${name} didn't start, so the mods were taken back out.`, true);
 });
 
+// ---------- New mods in Downloads ----------
+
+function renderDownloads(offers) {
+  downloadsBanner.classList.toggle('hidden', offers.length === 0);
+  if (!offers.length) return;
+  downloadsBanner.innerHTML = `
+    <strong>${offers.length === 1 ? 'New mod in your Downloads' : `${offers.length} new mods in your Downloads`}</strong>
+    ${offers
+      .map(
+        (o, i) => `
+      <div class="download-row">
+        <div>${esc(o.name)} <span class="hint-text">for ${esc(o.gameIds.map(gameName).join(' or '))}</span></div>
+        <div class="mod-actions">
+          <button class="secondary" data-skip-download="${i}">Not now</button>
+          <button data-install-download="${i}">Install…</button>
+        </div>
+      </div>`
+      )
+      .join('')}`;
+  const done = async (offer) => renderDownloads(await window.modManager.dismissDownloads([offer.path]));
+  downloadsBanner.querySelectorAll('[data-skip-download]').forEach((btn) => {
+    btn.addEventListener('click', () => done(offers[Number(btn.getAttribute('data-skip-download'))]));
+  });
+  downloadsBanner.querySelectorAll('[data-install-download]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      if (installing) return showToast('Still installing — try this one when it finishes.', true);
+      const offer = offers[Number(btn.getAttribute('data-install-download'))];
+      // Cancelling the preview keeps the offer; a finished install clears it.
+      if (await installAll([offer.path])) await done(offer);
+    });
+  });
+}
+
+window.modManager.onDownloadOffers(renderDownloads);
+
+watchDownloadsBox.addEventListener('change', async () => {
+  await window.modManager.setWatchDownloads(watchDownloadsBox.checked);
+  if (!watchDownloadsBox.checked) renderDownloads([]);
+});
+
+async function loadDownloads() {
+  const { watching, offers } = await window.modManager.getDownloads();
+  watchDownloadsBox.checked = watching;
+  renderDownloads(offers);
+}
+
 // ---------- App updates ----------
 
 window.modManager.onUpdateReady((version) => {
@@ -1314,4 +1462,4 @@ window.modManager.onUpdateReady((version) => {
   document.getElementById('restartToUpdate').addEventListener('click', () => window.modManager.installAppUpdate());
 });
 
-loadGames();
+loadGames().then(loadDownloads);
