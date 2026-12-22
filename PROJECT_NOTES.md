@@ -1,9 +1,9 @@
 # Mod Manager — Project Notes & Handoff Guide
 
-> **Current Version:** `v1.11.0` on GitHub `main` and GitHub Releases. The installed app was on `v1.9.1` when this was written and updates itself from the release.
+> **Current Version:** `v1.12.0` on GitHub `main` and GitHub Releases. The installed app was on `v1.9.1` when this was written and updates itself from the release.
 > **Last Updated:** 2026-12-22
 
-This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.11.0`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
+This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.12.0`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
 
 ---
 
@@ -22,7 +22,13 @@ This document summarizes the local setup, architecture, recent changes (`v1.7.0`
 
 ---
 
-## 2. Recent Changes (`v1.7.0` → `v1.11.0`)
+## 2. Recent Changes (`v1.7.0` → `v1.12.0`)
+
+### `v1.12.0` — Knows which game a mod is for, picks up downloads, Play for every game
+- **Game detection** (`lib/gameGuess.js`): a dropped file goes to the game it fits, judged from the file names inside (nothing is unpacked). Rules run in order, surest first. One match switches game and says so in the preview, with a button to use the selected game instead. Several matches (an `.asi` fits GTA and RDR2, a plain `.pak` fits Ready or Not and Dying Light) **ask the user; never guess for them**. No question when the selected game is one of the matches. `loose` (hand-made) games are never switched away from. **Adding a game to the catalog? Add its rule here too.**
+- **Downloads** (`lib/downloads.js`): finished files that are clearly mods for one of the user's games are offered in a banner. It only reads the folder, never installs by itself, and ignores anything unrecognised. `downloadsSeenUntil` in `data\settings.json` (`lib/settings.js`) makes files that arrived while the app was closed show up once. The checkbox under the drop zone turns it off.
+- **Play** (`lib/play.js`): through Steam, or the catalog's `launcher` for games outside Steam (War Thunder). **GTA V and RDR2 have no plain Play on purpose**: they must go through `modeSwitch.launch`, which checks the folder.
+- `listArchive` reads `.rar` too. For testing, `MOD_MANAGER_DOWNLOADS` points the watcher at another folder.
 
 ### `v1.11.0` — War Thunder, Witcher 3 script clashes, and small extras
 - **War Thunder** (`lib/strategies/warthunder.js`): sound mods (`.bank`) → `sound\mod`; skins (a folder with a `.blk` and textures) → `UserSkins\<skin>`. **Everything else is refused on purpose**: the game has anti-cheat, and these are the two officially supported kinds.

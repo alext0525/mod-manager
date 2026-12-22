@@ -10,13 +10,15 @@
     <h1>Mod Manager</h1>
     <div class="game-picker">
       <select id="gameSelect"></select>
-      <button id="addGameBtn" title="Add another game">+ Add Game</button>
+      <button id="playBtn" class="hidden">Play</button>
+      <button id="addGameBtn" class="secondary" title="Add another game">+ Add Game</button>
     </div>
   </header>
 
   <div id="appUpdateBar" class="banner info hidden"></div>
 
   <main>
+    <div id="downloadsBanner" class="banner info inset hidden"></div>
     <div id="crashBanner" class="banner warn hidden"></div>
     <div id="gameUpdateBanner" class="banner warn hidden"></div>
 
@@ -28,6 +30,7 @@
       <p class="hint" id="gameHint"></p>
       <p>or</p>
       <button id="browseBtn">Browse for mod files</button>
+      <p><label class="hint"><input type="checkbox" id="watchDownloads" /> Offer new mods from my Downloads folder</label></p>
     </div>
 
     <div class="list-header">

@@ -19,6 +19,10 @@ const requirements = require('./lib/requirements');
 const crashHelper = require('./lib/crashHelper');
 const scriptConflicts = require('./lib/scriptConflicts');
 const installedPrograms = require('./lib/installedPrograms');
+const settings = require('./lib/settings');
+const downloads = require('./lib/downloads');
+const gameGuess = require('./lib/gameGuess');
+const play = require('./lib/play');
 const { getStrategy } = require('./lib/strategies');
 
 const LOG_FILE = path.join(DATA_DIR, 'log.txt');
@@ -92,8 +96,41 @@ app.whenReady().then(() => {
     log(`recovering modded games failed: ${err.stack}`);
   }
   createWindow();
+  watchDownloads();
   checkForAppUpdates();
 });
+
+// ---------- Downloads folder ----------
+
+function sendOffers(offers) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send('download-offers', offers);
+  if (offers.length && !mainWindow.isFocused()) mainWindow.flashFrame(true);
+}
+
+function watchDownloads() {
+  try {
+    if (settings.load().watchDownloads) {
+      downloads.start(process.env.MOD_MANAGER_DOWNLOADS || app.getPath('downloads'), sendOffers);
+    } else {
+      downloads.stop();
+    }
+  } catch (err) {
+    log(`watching Downloads failed: ${err.stack}`);
+  }
+}
+
+handle('get-downloads', () => ({ watching: settings.load().watchDownloads, offers: downloads.list() }));
+
+handle('dismiss-downloads', (files) => downloads.dismiss(files));
+
+handle('set-watch-downloads', (on) => {
+  // Switching it back on starts from now, not from everything missed.
+  settings.update({ watchDownloads: Boolean(on), downloadsSeenUntil: Date.now() });
+  watchDownloads();
+});
+
+handle('guess-game', (filePath) => gameGuess.guessGames(filePath));
 
 // While a modded session is being watched the app stays alive without a
 // window, so the mods still come out when the game closes; it quits after.
@@ -124,6 +161,7 @@ handle('get-games', () =>
       switchable: modeSwitch.isSwitchable(g),
       moddedNote: (known && known.moddedNote) || '',
       hasDiagnostics: Boolean(known && known.diagnostics),
+      canPlay: Boolean(play.howToPlay(g)),
       companion: companionOf(known) ? known.companion.name : null,
       newCrashAt: crashAt && crashAt > (g.crashSeenAt || 0) ? crashAt : null,
     };
@@ -135,6 +173,11 @@ handle('get-game-status', (gameId) => {
   const game = gameStore.getGame(gameId);
   const { status } = getStrategy(game.strategy);
   return status ? status(game.modsPath) : null;
+});
+
+handle('play-game', (gameId) => {
+  log(`starting ${gameId}`);
+  return play.play(gameId, (file) => shell.openPath(file));
 });
 
 handle('open-companion', async (gameId) => {

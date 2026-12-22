@@ -3,6 +3,12 @@ const { contextBridge, ipcRenderer, webUtils } = require('electron');
 contextBridge.exposeInMainWorld('modManager', {
   getGames: () => ipcRenderer.invoke('get-games'),
   getGameStatus: (gameId) => ipcRenderer.invoke('get-game-status', gameId),
+  playGame: (gameId) => ipcRenderer.invoke('play-game', gameId),
+  guessGame: (filePath) => ipcRenderer.invoke('guess-game', filePath),
+  getDownloads: () => ipcRenderer.invoke('get-downloads'),
+  dismissDownloads: (files) => ipcRenderer.invoke('dismiss-downloads', files),
+  setWatchDownloads: (on) => ipcRenderer.invoke('set-watch-downloads', on),
+  onDownloadOffers: (callback) => ipcRenderer.on('download-offers', (event, offers) => callback(offers)),
   openCompanion: (gameId) => ipcRenderer.invoke('open-companion', gameId),
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   detectGames: () => ipcRenderer.invoke('detect-games'),

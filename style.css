@@ -229,7 +229,21 @@ button:disabled { opacity: 0.5; cursor: default; }
   border-radius: 0;
   padding: 10px 24px;
 }
+.banner.inset {
+  display: block;
+  border: 1px solid rgba(58, 99, 240, 0.4);
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
 .banner button { flex-shrink: 0; }
+.download-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 10px;
+}
+.download-row > div:first-child { min-width: 0; overflow-wrap: anywhere; }
 
 .modal { max-height: 85vh; overflow-y: auto; width: 520px; }
 
