@@ -14,6 +14,8 @@ const gameUpdateBanner = document.getElementById('gameUpdateBanner');
 const modePanel = document.getElementById('modePanel');
 const crashBanner = document.getElementById('crashBanner');
 const crashBtn = document.getElementById('crashBtn');
+const companionBtn = document.getElementById('companionBtn');
+const gameStatusEl = document.getElementById('gameStatus');
 const vanillaBtn = document.getElementById('vanillaBtn');
 const appUpdateBar = document.getElementById('appUpdateBar');
 const modalOverlay = document.getElementById('modalOverlay');
@@ -542,6 +544,19 @@ function confirmModal(title, bodyHtml, confirmLabel) {
 
 // ---------- Mods ----------
 
+// Two Witcher 3 mods changing the same script (lib/scriptConflicts.js).
+function scriptConflictText(conflicts) {
+  const list = conflicts.map((c) => {
+    const more = c.scripts.length > 3 ? ` and ${c.scripts.length - 3} more` : '';
+    return `${c.mod} (${c.scripts.slice(0, 3).join(', ')}${more})`;
+  });
+  return (
+    `Changes the same game scripts as ${list.join('; ')}. The game loads only one version of each script, so ` +
+    'one of the mods won\'t work properly and the game may not start. Combine them with Script Merger, ' +
+    'or use only one of them.'
+  );
+}
+
 function modDetails(m) {
   const parts = [`${m.kind ? m.kind + ' · ' : ''}Added ${new Date(m.installedAt).toLocaleString()}`];
   for (const p of m.placements || []) {
@@ -649,6 +664,30 @@ async function openCrashReport() {
   crashBanner.classList.add('hidden');
 }
 
+// ---------- Status line and companion tool ----------
+
+async function renderGameStatus() {
+  const game = currentGame();
+  companionBtn.classList.toggle('hidden', !(game && game.companion));
+  if (game && game.companion) companionBtn.textContent = `Open ${game.companion}`;
+  let status = null;
+  try {
+    status = game ? await window.modManager.getGameStatus(game.id) : null;
+  } catch (err) {
+    window.modManager.log('get-game-status: ' + errorText(err));
+  }
+  gameStatusEl.textContent = status ? status.text : '';
+  gameStatusEl.className = status ? (status.warn ? 'folder-check warn-box' : 'hint-text') : 'hidden';
+}
+
+companionBtn.addEventListener('click', async () => {
+  try {
+    await window.modManager.openCompanion(currentGameId);
+  } catch (err) {
+    showToast(errorText(err), true);
+  }
+});
+
 // ---------- Back to vanilla ----------
 
 vanillaBtn.addEventListener('click', async () => {
@@ -704,6 +743,7 @@ async function loadMods() {
   renderGameUpdateBanner();
   renderCrashBanner();
   await renderModePanel();
+  await renderGameStatus();
   profilesBtn.disabled = !currentGameId;
   vanillaBtn.disabled = !currentMods.some((m) => m.active !== false);
   const switchable = Boolean(game && game.switchable);
@@ -738,7 +778,14 @@ async function loadMods() {
             ${esc(m.name)}
             <span class="badge ${active ? 'on' : 'off'}">${badge}</span>
             ${older ? '<span class="badge warn" title="Added before the game\'s latest update">Older than game update</span>' : ''}
-            ${m.warning ? `<span class="badge warn" title="${esc(m.warning)}">Needs a dlclist.xml entry</span>` : ''}
+            ${m.warning ? `<span class="badge warn" title="${esc(m.warning)}">${esc(m.warningLabel || 'Needs a dlclist.xml entry')}</span>` : ''}
+            ${
+              active && m.scriptConflicts && m.scriptConflicts.length
+                ? `<span class="badge danger" title="${esc(scriptConflictText(m.scriptConflicts))}">Script clash with ${esc(
+                    m.scriptConflicts.map((c) => c.mod).join(', ')
+                  )}</span>`
+                : ''
+            }
             ${
               active && m.missing && m.missing.length
                 ? `<span class="badge danger" title="Add a mod that provides this">Needs ${esc(m.missing.join(', '))}</span>`
@@ -864,11 +911,20 @@ async function openProfiles() {
       </div>
     </div>
     <div class="modal-actions">
+      ${activeCount ? '<button class="secondary" id="copyModList" title="To send to friends, so everyone has the same mods">Copy mod list</button>' : ''}
       <button class="secondary" id="closeProfiles">Close</button>
     </div>
   `);
 
   document.getElementById('closeProfiles').addEventListener('click', hideModal);
+  const copyList = document.getElementById('copyModList');
+  if (copyList) {
+    copyList.addEventListener('click', async () => {
+      const names = currentMods.filter(isWanted).map((m) => m.name).sort((a, b) => a.localeCompare(b));
+      await window.modManager.copyText(`${game.name} mods (${names.length}):\n${names.map((n) => `- ${n}`).join('\n')}`);
+      showToast(`Copied the list of ${names.length} mod${names.length === 1 ? '' : 's'}. Paste it to your friends.`);
+    });
+  }
   document.getElementById('saveProfile').addEventListener('click', async () => {
     try {
       const profile = await window.modManager.saveProfile({
@@ -941,7 +997,7 @@ function variantPickerHtml(s, index) {
           (g) => `
         <label class="variant-option">
           <input type="checkbox" data-variant-index="${index}" value="${esc(g.id)}" ${g.selected ? 'checked' : ''} />
-          ${esc(g.label)} <span class="hint-text">(${g.count} .pak file${g.count === 1 ? '' : 's'})</span>
+          ${esc(g.label)} <span class="hint-text">(${g.count} mod file${g.count === 1 ? '' : 's'})</span>
         </label>`
         )
         .join('')}
@@ -964,6 +1020,11 @@ function previewCardHtml(s, index) {
         s.missing && s.missing.length
           ? `<div class="folder-check warn-box"><strong>Needs ${esc(s.missing.join(', '))}</strong>, which isn't
              installed. It can be installed now, but won't work until you add ${s.missing.length === 1 ? 'it' : 'them'}.</div>`
+          : ''
+      }
+      ${
+        s.scriptConflicts && s.scriptConflicts.length
+          ? `<div class="folder-check warn-box"><strong>Script clash.</strong> ${esc(scriptConflictText(s.scriptConflicts))}</div>`
           : ''
       }
       ${s.warning ? `<div class="folder-check warn-box">${esc(s.warning)}</div>` : ''}

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -17,6 +17,8 @@ const profileStore = require('./lib/profileStore');
 const modeSwitch = require('./lib/modeSwitch');
 const requirements = require('./lib/requirements');
 const crashHelper = require('./lib/crashHelper');
+const scriptConflicts = require('./lib/scriptConflicts');
+const installedPrograms = require('./lib/installedPrograms');
 const { getStrategy } = require('./lib/strategies');
 
 const LOG_FILE = path.join(DATA_DIR, 'log.txt');
@@ -79,6 +81,8 @@ app.whenReady().then(() => {
     gameDetect.refreshKnownGames();
     const added = gameDetect.addAllKnown();
     if (added.length) log(`added installed games: ${added.join(', ')}`);
+    const problems = modInstaller.restoreGameConfigs();
+    if (problems.length) log(`game settings not checked: ${problems.join('; ')}`);
   } catch (err) {
     log(`refreshing games failed: ${err.stack}`);
   }
@@ -104,6 +108,12 @@ app.on('activate', () => {
 
 // ---------- Games ----------
 
+// A tool that starts the game for people who use it (Content Manager for
+// Assetto Corsa), if it's installed.
+function companionOf(known) {
+  return known && known.companion ? installedPrograms.findProtocolExe(known.companion.protocol) : null;
+}
+
 handle('get-games', () =>
   gameStore.loadGames().map((g) => {
     const known = gameDetect.knownGameFor(g);
@@ -114,10 +124,27 @@ handle('get-games', () =>
       switchable: modeSwitch.isSwitchable(g),
       moddedNote: (known && known.moddedNote) || '',
       hasDiagnostics: Boolean(known && known.diagnostics),
+      companion: companionOf(known) ? known.companion.name : null,
       newCrashAt: crashAt && crashAt > (g.crashSeenAt || 0) ? crashAt : null,
     };
   })
 );
+
+// One line about the game's mods as a whole, e.g. slots used. Null for most games.
+handle('get-game-status', (gameId) => {
+  const game = gameStore.getGame(gameId);
+  const { status } = getStrategy(game.strategy);
+  return status ? status(game.modsPath) : null;
+});
+
+handle('open-companion', async (gameId) => {
+  const exe = companionOf(gameDetect.knownGameFor(gameStore.getGame(gameId)));
+  if (!exe) throw new Error("Couldn't find it on this PC any more.");
+  const problem = await shell.openPath(exe);
+  if (problem) throw new Error(problem);
+});
+
+handle('copy-text', (text) => clipboard.writeText(String(text)));
 
 handle('detect-games', () => gameDetect.scanSteam());
 
@@ -137,9 +164,18 @@ handle('acknowledge-game-update', (gameId) => gameDetect.acknowledgeUpdate(gameI
 handle('get-mods', (gameId) => {
   const mods = modStore.loadMods();
   const games = new Map(gameStore.loadGames().map((g) => [g.id, g]));
+  const conflicts = new Map();
+  for (const game of games.values()) {
+    if (gameId && game.id !== gameId) continue;
+    for (const [id, found] of scriptConflicts.conflictsByMod(game, mods)) conflicts.set(id, found);
+  }
   return mods
     .filter((m) => !gameId || m.gameId === gameId)
-    .map((m) => ({ ...m, missing: games.has(m.gameId) ? requirements.missingFor(m, games.get(m.gameId), mods) : [] }));
+    .map((m) => ({
+      ...m,
+      missing: games.has(m.gameId) ? requirements.missingFor(m, games.get(m.gameId), mods) : [],
+      scriptConflicts: conflicts.get(m.id) || [],
+    }));
 });
 
 // Takes every app-installed mod out of the game. The set in use is saved as
