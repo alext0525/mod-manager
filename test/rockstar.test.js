@@ -8,6 +8,7 @@ const rockstar = require('../lib/strategies/rockstar');
 const modInstaller = require('../lib/modInstaller');
 const modeSwitch = require('../lib/modeSwitch');
 const gameStore = require('../lib/gameStore');
+const steam = require('../lib/steam');
 
 const GTA = at('gta');
 const PACKS = path.join(GTA, 'update', 'x64', 'dlcpacks');
@@ -96,6 +97,22 @@ test('a modded session puts the pack in and takes it out again', async () => {
 
   assert.equal(modeSwitch.launch('gta-v-enhanced', 'online').launched, true);
   assert.ok(!fs.existsSync(path.dirname(file)));
+  await modInstaller.removeMod({ modId: mod.id });
+});
+
+test('Play modded without Steam fails before any mod goes in', async () => {
+  const mod = await modInstaller.installMod({ gameId: 'gta-v-enhanced', zipPath: zip('nosteam', { 'NoSteam.asi': 'x' }) });
+  const { findSteamRoot } = steam;
+  steam.findSteamRoot = () => null;
+  delete process.env.MOD_MANAGER_NO_LAUNCH;
+  try {
+    assert.throws(() => modeSwitch.launch('gta-v-enhanced', 'modded'), /Couldn't find Steam/);
+  } finally {
+    steam.findSteamRoot = findSteamRoot;
+    process.env.MOD_MANAGER_NO_LAUNCH = '1';
+  }
+  assert.ok(!fs.existsSync(path.join(GTA, 'NoSteam.asi')));
+  assert.equal(gta().mode, 'clean');
   await modInstaller.removeMod({ modId: mod.id });
 });
 
