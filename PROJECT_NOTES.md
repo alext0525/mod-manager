@@ -1,9 +1,9 @@
 # Mod Manager — Project Notes & Handoff Guide
 
-> **Current Version:** `v1.9.1` (synced across source repo, GitHub `main`, GitHub Releases, and the locally installed `app.asar`).
+> **Current Version:** `v1.10.0` on GitHub `main` and GitHub Releases. The installed app was on `v1.9.1` when this was written and updates itself from the release.
 > **Last Updated:** 2026-12-22
 
-This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.9.1`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
+This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.10.0`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
 
 ---
 
@@ -22,7 +22,19 @@ This document summarizes the local setup, architecture, recent changes (`v1.7.0`
 
 ---
 
-## 2. Recent Changes (`v1.7.0` → `v1.9.1`)
+## 2. Recent Changes (`v1.7.0` → `v1.10.0`)
+
+### `v1.10.0` — GTA fixes after a review of 1.7.0–1.9.1, and automated tests
+Problems found in the earlier versions, and what changed. **Please keep these behaviours**; each has a test.
+- **Add-on cars looked installed but never appeared in the game.** `dlclist.xml` isn't a loose file on this PC (it's inside `update.rpf`), so the automatic entry never happens. The preview and the mod list now say so and give the exact `<Item>` line (`prepared.warning` → `mod.warning`).
+- **"Play online" only checked the root of the game folder.** A pack added by hand under `update\x64\dlcpacks` passed as clean. The clean snapshot now also covers `update\`, `update\x64\` and `update\x64\dlcpacks\` (`DEEP_DIRS` in `rockstar.js`). Older snapshots are completed once. Rockstar's dated packs (`mp2026_01`, `patch2026_01_g9ec`, `patchday28ng`) are accepted when an update adds them; other new names are shown and can be trusted.
+- **`mods\` folder replacements were refused** by the blanket `.rpf` check. Only `.rpf` files outside `mods\`, `lml\` and Lenny's Mod Loader mods are refused now.
+- **Scripts packed with an add-on car were left out.** Packs are taken out first, then the rest of the archive is sorted as usual.
+- **Loose scripts with the same name overwrote each other**, and their data folders were flattened. Same-name files are refused as alternative versions; data files keep their place relative to the script.
+- **`xinput1_4.dll`** (shipped with current Script Hook V) and `winmm.dll` count as ASI loaders: recognised as mod files, can't be trusted as game files.
+- **RDR2 no longer takes `dlc.rpf` packs**; only games with `dlcPacks: true` in the catalog do.
+- **A failed `dlclist.xml` clean-up is reported** instead of swallowed, so the game isn't called clean with the entry still there.
+- **Tests:** `npm test` (Node's own runner, `test/`), also run by CI before every release build.
 
 ### `v1.9.1` (`a86bc5b`) — Polish & Bug Fixes
 - **Non-blocking archive copy (`lib/modInstaller.js`)**: Replaced `fs.copyFileSync()` with `await fs.promises.copyFile()` in `stageMod()`, and added `setImmediate` yields before synchronous deploy steps in `commitStaged()` so the Electron UI stays responsive on multi-GB archives and progress bar phases paint in real time.
@@ -61,11 +73,14 @@ This document summarizes the local setup, architecture, recent changes (`v1.7.0`
 
 ## 4. Known Limitations & Gotchas
 
-1. **GTA V Enhanced `dlclist.xml`**: By default, GTA V's `dlclist.xml` lives inside encrypted `.rpf` archives (not as a loose file on disk). `findDlcListPath()` checks common loose paths (`dlclist.xml`, `update\dlclist.xml`, `update\x64\data\dlclist.xml`, `update\update.rpf\common\data\dlclist.xml`, `mods\update\update.rpf\common\data\dlclist.xml`) and gracefully no-ops if none exist on disk.
+1. **GTA V Enhanced `dlclist.xml`** (confirmed on this PC): By default, GTA V's `dlclist.xml` lives inside encrypted `.rpf` archives (not as a loose file on disk). `findDlcListPath()` checks common loose paths (`dlclist.xml`, `update\dlclist.xml`, `update\x64\data\dlclist.xml`, `update\update.rpf\common\data\dlclist.xml`, `mods\update\update.rpf\common\data\dlclist.xml`) and does nothing if none exist on disk; the mod then carries a warning. Making add-on cars load by themselves would mean editing a copy of `update.rpf`, which the app doesn't do.
 2. **OpenIV (`.oiv`) packages**: OpenIV is a closed-source GUI tool for proprietary encrypted `.rpf` files and cannot be silently automated. `.oiv` archives are intentionally refused with guidance.
-3. **User's GTA V Enhanced setup**: User has already installed **Script Hook V**, **PackfileLimitAdjuster**, and **HeapAdjuster** via Mod Manager.
+3. **User's GTA V Enhanced setup**: **Script Hook V**, **PackfileLimitAdjuster** and **HeapAdjuster** are added in Mod Manager (in the modded set, not in the game folder). As of 2026-12-22 "Play modded" has never been used, so none of this is tested in the real game.
 4. **Hotpatching `app.asar`**: If repacking `C:\Software\Apps Built\Mod Manager\resources\app.asar` with `@electron/asar`, verify the result in a **separate** Node process — `@electron/asar` caches header offsets in memory per path, so reading back the overwritten `.asar` in the same process returns stale offsets.
-5. **CI Releases**: Pushing a tag `vX.Y.Z` triggers `.github/workflows/` to build Windows portable + NSIS setup `.exe` files and publish them to `alext0525/mod-manager-releases` using the `RELEASES_TOKEN` secret.
+5. **What the clean check can't see**: changes inside `.rpf` files. Never edit the original `update.rpf`; work on a copy under `mods\`, which the check does catch.
+6. **Hardlinks only work within one drive**: the library is on `C:`, most games are on `D:`, so only BeamNG and AC EVO benefit here. A hardlinked file is the same file as the library copy, so a game editing it in place changes both.
+7. **AC EVO tracks**: refused on purpose. They need registration steps no one documents; copying the folder doesn't make them appear.
+8. **CI Releases**: Pushing a tag `vX.Y.Z` triggers `.github/workflows/` to build Windows portable + NSIS setup `.exe` files and publish them to `alext0525/mod-manager-releases` using the `RELEASES_TOKEN` secret.
 
 ---
 
@@ -73,7 +88,7 @@ This document summarizes the local setup, architecture, recent changes (`v1.7.0`
 
 1. Edit files in `C:\Software\Apps Built\mod-manager`.
 2. Bump `"version"` in `package.json` (and `package-lock.json`).
-3. Test all strategies in an isolated temp directory using `process.env.MOD_MANAGER_HOME = <tmpDir>` so the user's real `Documents\Mod Manager` data is never touched.
+3. Run `npm test`, and add a test for what you changed. `test/helpers.js` sets up temp folders, so the user's real `Documents\Mod Manager` data and games are never touched. Outside the tests, set `MOD_MANAGER_HOME` to a temp folder and `MOD_MANAGER_NO_LAUNCH=1`.
 4. Commit, tag `vX.Y.Z`, and push both `main` and the tag:
    ```bash
    git add -A

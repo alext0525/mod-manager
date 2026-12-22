@@ -738,6 +738,7 @@ async function loadMods() {
             ${esc(m.name)}
             <span class="badge ${active ? 'on' : 'off'}">${badge}</span>
             ${older ? '<span class="badge warn" title="Added before the game\'s latest update">Older than game update</span>' : ''}
+            ${m.warning ? `<span class="badge warn" title="${esc(m.warning)}">Needs a dlclist.xml entry</span>` : ''}
             ${
               active && m.missing && m.missing.length
                 ? `<span class="badge danger" title="Add a mod that provides this">Needs ${esc(m.missing.join(', '))}</span>`
@@ -965,6 +966,7 @@ function previewCardHtml(s, index) {
              installed. It can be installed now, but won't work until you add ${s.missing.length === 1 ? 'it' : 'them'}.</div>`
           : ''
       }
+      ${s.warning ? `<div class="folder-check warn-box">${esc(s.warning)}</div>` : ''}
       ${s.notes.map((n) => `<p class="modal-note">${esc(n)}</p>`).join('')}
       ${s.destinations
         .map(
