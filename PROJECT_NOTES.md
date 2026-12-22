@@ -1,9 +1,9 @@
 # Mod Manager — Project Notes & Handoff Guide
 
-> **Current Version:** `v1.10.0` on GitHub `main` and GitHub Releases. The installed app was on `v1.9.1` when this was written and updates itself from the release.
+> **Current Version:** `v1.10.1` on GitHub `main` and GitHub Releases. The installed app was on `v1.9.1` when this was written and updates itself from the release.
 > **Last Updated:** 2026-12-22
 
-This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.10.0`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
+This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.10.1`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
 
 ---
 
@@ -22,10 +22,10 @@ This document summarizes the local setup, architecture, recent changes (`v1.7.0`
 
 ---
 
-## 2. Recent Changes (`v1.7.0` → `v1.10.0`)
+## 2. Recent Changes (`v1.7.0` → `v1.10.1`)
 
-### `v1.10.0` — GTA fixes after a review of 1.7.0–1.9.1, and automated tests
-Problems found in the earlier versions, and what changed. **Please keep these behaviours**; each has a test.
+### `v1.10.1` — GTA fixes after a review of 1.7.0–1.9.1, and automated tests
+Problems found in the earlier versions, and what changed. **Please keep these behaviours**; each has a test. (The `v1.10.0` tag exists but was never published: its tests needed Steam, which CI doesn't have.)
 - **Add-on cars looked installed but never appeared in the game.** `dlclist.xml` isn't a loose file on this PC (it's inside `update.rpf`), so the automatic entry never happens. The preview and the mod list now say so and give the exact `<Item>` line (`prepared.warning` → `mod.warning`).
 - **"Play online" only checked the root of the game folder.** A pack added by hand under `update\x64\dlcpacks` passed as clean. The clean snapshot now also covers `update\`, `update\x64\` and `update\x64\dlcpacks\` (`DEEP_DIRS` in `rockstar.js`). Older snapshots are completed once. Rockstar's dated packs (`mp2026_01`, `patch2026_01_g9ec`, `patchday28ng`) are accepted when an update adds them; other new names are shown and can be trusted.
 - **`mods\` folder replacements were refused** by the blanket `.rpf` check. Only `.rpf` files outside `mods\`, `lml\` and Lenny's Mod Loader mods are refused now.
@@ -34,6 +34,7 @@ Problems found in the earlier versions, and what changed. **Please keep these be
 - **`xinput1_4.dll`** (shipped with current Script Hook V) and `winmm.dll` count as ASI loaders: recognised as mod files, can't be trusted as game files.
 - **RDR2 no longer takes `dlc.rpf` packs**; only games with `dlcPacks: true` in the catalog do.
 - **A failed `dlclist.xml` clean-up is reported** instead of swallowed, so the game isn't called clean with the entry still there.
+- **Play modded looks for Steam first**, so a missing Steam can't leave mods in the game folder.
 - **Tests:** `npm test` (Node's own runner, `test/`), also run by CI before every release build.
 
 ### `v1.9.1` (`a86bc5b`) — Polish & Bug Fixes
