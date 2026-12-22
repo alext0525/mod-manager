@@ -1,11 +1,12 @@
 {
   "name": "mod-manager",
-  "version": "1.9.1",
+  "version": "1.10.0",
   "private": true,
   "description": "Local mod manager: drop a zip, it installs into your game's Paks folder.",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
+    "test": "node --test",
     "dist": "electron-builder --win"
   },
   "dependencies": {
