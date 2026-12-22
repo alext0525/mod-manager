@@ -33,11 +33,13 @@
     <div class="list-header">
       <h2>Installed Mods</h2>
       <div class="list-actions">
+        <button class="secondary hidden" id="companionBtn"></button>
         <button class="secondary hidden" id="crashBtn" title="Read the game's crash report and logs to find the mod behind a crash">Crashed?</button>
         <button class="secondary" id="vanillaBtn" title="Take every mod out of the game (they stay saved in the app)">Back to vanilla</button>
         <button class="secondary" id="profilesBtn" title="Save and switch between sets of mods">Profiles</button>
       </div>
     </div>
+    <p id="gameStatus" class="hint-text hidden"></p>
     <div id="searchWrap" class="search-bar-wrap hidden">
       <input type="text" id="modSearchInput" class="search-input" placeholder="Search installed mods..." autocomplete="off" />
     </div>

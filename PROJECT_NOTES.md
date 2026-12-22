@@ -1,9 +1,9 @@
 # Mod Manager — Project Notes & Handoff Guide
 
-> **Current Version:** `v1.10.1` on GitHub `main` and GitHub Releases. The installed app was on `v1.9.1` when this was written and updates itself from the release.
+> **Current Version:** `v1.11.0` on GitHub `main` and GitHub Releases. The installed app was on `v1.9.1` when this was written and updates itself from the release.
 > **Last Updated:** 2026-12-22
 
-This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.10.1`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
+This document summarizes the local setup, architecture, recent changes (`v1.7.0`–`v1.11.0`), known limitations, and maintenance workflows so any future chat or developer can pick up immediately.
 
 ---
 
@@ -22,7 +22,16 @@ This document summarizes the local setup, architecture, recent changes (`v1.7.0`
 
 ---
 
-## 2. Recent Changes (`v1.7.0` → `v1.10.1`)
+## 2. Recent Changes (`v1.7.0` → `v1.11.0`)
+
+### `v1.11.0` — War Thunder, Witcher 3 script clashes, and small extras
+- **War Thunder** (`lib/strategies/warthunder.js`): sound mods (`.bank`) → `sound\mod`; skins (a folder with a `.blk` and textures) → `UserSkins\<skin>`. **Everything else is refused on purpose**: the game has anti-cheat, and these are the two officially supported kinds.
+  - Sound mods need `enable_mod:b=yes` in the `sound` block of `config.blk`. The app changes only that line: on while `sound\mod` holds any bank (including hand-added ones), off after the last. It's checked again at startup (`restoreGameConfigs`), because the launcher can write its settings back.
+  - Strategies can now export `syncConfig(gameDir, files)` (runs after files go in or out; a failure takes the files back out) and `status(modsPath)` (one line above the mod list).
+- **Games installed outside Steam**: a catalog entry with `installedAs` is looked up in Windows' installed apps (`lib/installedPrograms.js`) when Steam doesn't have it.
+- **Witcher 3 script clashes** (`lib/scriptConflicts.js`): two mods changing the same `.ws` file are flagged in the preview and the mod list, including mods copied in by hand. The flag clears when Script Merger's `mod0000_MergedFiles` has a copy of that script newer than both mods. Only scripts are compared, not `.bundle` contents.
+- **Dying Light: The Beast** shows how many of its six slots are used. **Assetto Corsa** has an "Open Content Manager" button when it's installed (found through its `acmanager://` link). **Profiles → Copy mod list** copies the names of the mods in use, to share for co-op.
+- `mod.warningLabel` sets the badge text for `mod.warning`; without one it's the `dlclist.xml` text.
 
 ### `v1.10.1` — GTA fixes after a review of 1.7.0–1.9.1, and automated tests
 Problems found in the earlier versions, and what changed. **Please keep these behaviours**; each has a test. (The `v1.10.0` tag exists but was never published: its tests needed Steam, which CI doesn't have.)
@@ -67,7 +76,7 @@ Problems found in the earlier versions, and what changed. **Please keep these be
 - **`renderer.js` / `index.html` / `style.css`**: Vanilla HTML/CSS/JS UI (no bundler/framework).
 - **`lib/modInstaller.js`**: Two-step install pipeline (`stageMod` → preview modal → `commitStaged`), conflict detection, hardlink deployment, activation/deactivation, profile application, and `dlclist.xml` sync.
 - **`lib/modeSwitch.js`**: Modded/clean folder switching for Rockstar games (`switchable: true`), Steam launch with `-nobattleye -scOfflineOnly`, and background process watcher that automatically cleans the game folder when the game closes.
-- **`lib/gameCatalog.js`**: Built-in definitions for Ready or Not (`paks`), BeamNG.drive (`beamng`), GTA V Enhanced/Legacy (`rockstar`), RDR2 (`rockstar`), Assetto Corsa (`assettocorsa`), Assetto Corsa EVO (`kspkg`), Dying Light: The Beast (`chromepaks`), and The Witcher 3 (`witcher3`).
+- **`lib/gameCatalog.js`**: Built-in definitions for Ready or Not (`paks`), BeamNG.drive (`beamng`), GTA V Enhanced/Legacy (`rockstar`), RDR2 (`rockstar`), Assetto Corsa (`assettocorsa`), Assetto Corsa EVO (`kspkg`), Dying Light: The Beast (`chromepaks`), The Witcher 3 (`witcher3`), and War Thunder (`warthunder`).
 - **`lib/strategies/`**: One file per install strategy, registered in `lib/strategies/index.js`.
 
 ---
@@ -81,7 +90,9 @@ Problems found in the earlier versions, and what changed. **Please keep these be
 5. **What the clean check can't see**: changes inside `.rpf` files. Never edit the original `update.rpf`; work on a copy under `mods\`, which the check does catch.
 6. **Hardlinks only work within one drive**: the library is on `C:`, most games are on `D:`, so only BeamNG and AC EVO benefit here. A hardlinked file is the same file as the library copy, so a game editing it in place changes both.
 7. **AC EVO tracks**: refused on purpose. They need registration steps no one documents; copying the folder doesn't make them appear.
-8. **CI Releases**: Pushing a tag `vX.Y.Z` triggers `.github/workflows/` to build Windows portable + NSIS setup `.exe` files and publish them to `alext0525/mod-manager-releases` using the `RELEASES_TOKEN` secret.
+8. **Ready or Not load order isn't managed**: deciding which `.pak` wins needs reading pak contents, which the app doesn't do.
+9. **War Thunder, Witcher 3 clash flags and the Dying Light slot line** are tested with stand-in folders and a copy of the real `config.blk`, not in the real games.
+10. **CI Releases**: Pushing a tag `vX.Y.Z` triggers `.github/workflows/` to build Windows portable + NSIS setup `.exe` files and publish them to `alext0525/mod-manager-releases` using the `RELEASES_TOKEN` secret.
 
 ---
 
