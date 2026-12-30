@@ -12,13 +12,13 @@ This document summarizes the local setup, architecture, recent changes (`v1.7.0`
 | Purpose | Path / URL |
 |---|---|
 | **Source code (Git repo)** | `C:\Software\Apps Built\mod-manager` → `https://github.com/alext0525/mod-manager` (private) |
-| **Installed Electron app** | `C:\Software\Installed\ModManager` (runs from `resources\app.asar`, **not** from source files) |
+| **Installed Electron app** | `C:\Software\Apps Built\mod-manager\dist\app` (gitignored; runs from `resources\app.asar`, **not** from source files) |
 | **User data & mod library** | `C:\Users\alext\Documents\Mod Manager\` (`data\games.json`, `data\installed-mods.json`, `data\log.txt`, plus per-game `zips\` & `unzipped\`) |
 | **Public Releases repo (auto-updater)** | `https://github.com/alext0525/mod-manager-releases` (public; CI publishes `.exe` + `latest.yml` here) |
 
 > **Folder layout:**
-> - `C:\Software\Apps Built\mod-manager` is the Git source repository where code changes are made.
-> - `C:\Software\Installed\ModManager` is the installed Windows Electron app (moved out of `Apps Built` on 2026-12-30 so `Apps Built` only has one folder). Updating code in `mod-manager` does **not** affect the installed app until either a new GitHub Release is auto-downloaded or `resources\app.asar` is repacked from source.
+> - Everything lives inside one folder: `C:\Software\Apps Built\mod-manager`.
+> - The installed Windows Electron app lives inside the gitignored `dist\app\` subfolder (`C:\Software\Apps Built\mod-manager\dist\app`), with the Start Menu shortcut and NSIS `InstallLocation` registry key pointing there so auto-updates stay inside it. Updating source files does **not** affect the installed app until either a new GitHub Release is auto-downloaded or `dist\app\resources\app.asar` is repacked from source.
 
 ---
 
@@ -92,7 +92,7 @@ Problems found in the earlier versions, and what changed. **Please keep these be
 1. **GTA V Enhanced `dlclist.xml`** (confirmed on this PC): By default, GTA V's `dlclist.xml` lives inside encrypted `.rpf` archives (not as a loose file on disk). `findDlcListPath()` checks common loose paths (`dlclist.xml`, `update\dlclist.xml`, `update\x64\data\dlclist.xml`, `update\update.rpf\common\data\dlclist.xml`, `mods\update\update.rpf\common\data\dlclist.xml`) and does nothing if none exist on disk; the mod then carries a warning. Making add-on cars load by themselves would mean editing a copy of `update.rpf`, which the app doesn't do.
 2. **OpenIV (`.oiv`) packages**: OpenIV is a closed-source GUI tool for proprietary encrypted `.rpf` files and cannot be silently automated. `.oiv` archives are intentionally refused with guidance.
 3. **User's GTA V Enhanced setup**: **Script Hook V**, **PackfileLimitAdjuster** and **HeapAdjuster** are added in Mod Manager (in the modded set, not in the game folder). As of 2026-12-22 "Play modded" has never been used, so none of this is tested in the real game.
-4. **Hotpatching `app.asar`**: If repacking `C:\Software\Installed\ModManager\resources\app.asar` with `@electron/asar`, verify the result in a **separate** Node process — `@electron/asar` caches header offsets in memory per path, so reading back the overwritten `.asar` in the same process returns stale offsets.
+4. **Hotpatching `app.asar`**: If repacking `C:\Software\Apps Built\mod-manager\dist\app\resources\app.asar` with `@electron/asar`, verify the result in a **separate** Node process — `@electron/asar` caches header offsets in memory per path, so reading back the overwritten `.asar` in the same process returns stale offsets.
 5. **What the clean check can't see**: changes inside `.rpf` files. Never edit the original `update.rpf`; work on a copy under `mods\`, which the check does catch.
 6. **Hardlinks only work within one drive**: the library is on `C:`, most games are on `D:`, so only BeamNG and AC EVO benefit here. A hardlinked file is the same file as the library copy, so a game editing it in place changes both.
 7. **AC EVO tracks**: refused on purpose. They need registration steps no one documents; copying the folder doesn't make them appear.
